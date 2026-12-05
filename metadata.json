@@ -1,0 +1,6 @@
+{
+  "name": "IRON ZONE — 3D Tactical Battle Royale",
+  "description": "Large-scale 3D multiplayer battle royale with realistic projectile ballistics, shrinking playzone, tactical looting, and smooth TPP/FPP combat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

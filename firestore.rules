@@ -1,0 +1,263 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Phase 3: Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Verified Bootstrapped Admin OR Trusted /admins/{uid} Document
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email.lower() == 'abishekm2805@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'callsign',
+          'displayName',
+          'email',
+          'photoURL',
+          'role',
+          'matchesPlayed',
+          'wins',
+          'totalKills',
+          'totalDamage',
+          'bestPlacement',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'callsign',
+          'displayName',
+          'email',
+          'photoURL',
+          'role',
+          'matchesPlayed',
+          'wins',
+          'totalKills',
+          'totalDamage',
+          'bestPlacement',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.callsign is string && data.callsign.size() >= 1 && data.callsign.size() <= 24 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.photoURL is string && data.photoURL.size() <= 500 &&
+        data.role in ['player', 'admin'] &&
+        data.matchesPlayed is int && data.matchesPlayed >= 0 && data.matchesPlayed <= 100000 &&
+        data.wins is int && data.wins >= 0 && data.wins <= 100000 && data.wins <= data.matchesPlayed &&
+        data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 1000000 &&
+        data.totalDamage is int && data.totalDamage >= 0 && data.totalDamage <= 100000000 &&
+        data.bestPlacement is int && data.bestPlacement >= 1 && data.bestPlacement <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.grantedBy is string && data.grantedBy == request.auth.uid && isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMatchResult(data) {
+      return data.keys().hasAll([
+          'userId',
+          'playerCallsign',
+          'playerName',
+          'playerEmail',
+          'mapId',
+          'roomCode',
+          'perspective',
+          'placement',
+          'totalPlayers',
+          'victory',
+          'kills',
+          'damageDealt',
+          'survivalSeconds',
+          'status',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'playerCallsign',
+          'playerName',
+          'playerEmail',
+          'mapId',
+          'roomCode',
+          'perspective',
+          'placement',
+          'totalPlayers',
+          'victory',
+          'kills',
+          'damageDealt',
+          'survivalSeconds',
+          'status',
+          'createdAt'
+        ]) &&
+        data.userId is string && isValidId(data.userId) &&
+        data.playerCallsign is string && data.playerCallsign.size() >= 1 && data.playerCallsign.size() <= 24 &&
+        data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 80 &&
+        data.playerEmail is string && data.playerEmail.size() >= 3 && data.playerEmail.size() <= 120 &&
+        data.mapId in ['erangel', 'miramar', 'vikendi'] &&
+        data.roomCode is string && data.roomCode.size() >= 1 && data.roomCode.size() <= 16 && data.roomCode.matches('^[A-Z0-9_\\-]+$') &&
+        data.perspective in ['tpp', 'fpp'] &&
+        data.placement is int && data.placement >= 1 && data.placement <= 100 &&
+        data.totalPlayers is int && data.totalPlayers >= 1 && data.totalPlayers <= 100 &&
+        data.placement <= data.totalPlayers &&
+        data.victory is bool && data.victory == (data.placement == 1) &&
+        data.kills is int && data.kills >= 0 && data.kills <= 100 &&
+        data.damageDealt is int && data.damageDealt >= 0 && data.damageDealt <= 50000 &&
+        data.survivalSeconds is int && data.survivalSeconds >= 0 && data.survivalSeconds <= 7200 &&
+        data.status == 'completed' &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection 1: /users/{userId} (Private Player Profiles & Career Stats) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isOwner(userId) &&
+            incoming().email.lower() == request.auth.token.email.lower() &&
+            (incoming().role == 'player' || isAdmin())
+          ) ||
+          isAdmin()
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Admin Override (can update role or correct stats)
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'callsign',
+              'displayName',
+              'photoURL',
+              'role',
+              'matchesPlayed',
+              'wins',
+              'totalKills',
+              'totalDamage',
+              'bestPlacement',
+              'updatedAt'
+            ])
+          ) ||
+          // Tier 2: Profile Owner Action (cannot change role, email, uid, or createdAt)
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'callsign',
+              'displayName',
+              'photoURL',
+              'matchesPlayed',
+              'wins',
+              'totalKills',
+              'totalDamage',
+              'bestPlacement',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- Collection 2: /admins/{userId} (Trusted Admin Registry) ---
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidAdminRecord(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- Collection 3: /matchResults/{resultId} (Immutable Battle Royale Match Results) ---
+    match /matchResults/{resultId} {
+      allow get: if isSignedIn() &&
+        isValidId(resultId) &&
+        (isAdmin() || existing().userId == request.auth.uid);
+
+      // Pillar 8: Secure List Queries — Players can ONLY list their own results; Admins can list all players' results
+      allow list: if isSignedIn() &&
+        (isAdmin() || existing().userId == request.auth.uid);
+
+      // Pillar 2 + 11 + 13: Validated creation tied to authenticated owner + existing user profile + server time
+      allow create: if isSignedIn() &&
+        isValidId(resultId) &&
+        isValidMatchResult(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().playerEmail.lower() == request.auth.token.email.lower() &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+
+      // Pillar 6 (Terminal State Locking): Completed match results are immutable for players; admin escape hatch only
+      allow update: if isSignedIn() &&
+        isValidId(resultId) &&
+        isValidMatchResult(incoming()) &&
+        isAdmin() &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'playerCallsign',
+          'placement',
+          'kills',
+          'damageDealt',
+          'victory'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(resultId);
+    }
+  }
+}

@@ -1,0 +1,241 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player profile, role assignment, and cumulative combat career stats.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "callsign": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "In-game tactical callsign."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Google account display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Verified Gmail / Google email address (PII)."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional Google profile photo URL."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["player", "admin"],
+          "description": "Access role. Non-admins can only create with 'player' and cannot modify."
+        },
+        "matchesPlayed": {
+          "type": "integer",
+          "description": "Total completed matches."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total #1 Victory Royale finishes."
+        },
+        "totalKills": {
+          "type": "integer",
+          "description": "Cumulative eliminations across matches."
+        },
+        "totalDamage": {
+          "type": "integer",
+          "description": "Cumulative ballistic damage dealt."
+        },
+        "bestPlacement": {
+          "type": "integer",
+          "description": "Best (lowest) match rank achieved."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial profile creation (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "callsign",
+        "displayName",
+        "email",
+        "photoURL",
+        "role",
+        "matchesPlayed",
+        "wins",
+        "totalKills",
+        "totalDamage",
+        "bestPlacement",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted database record granting admin privileges to a specific user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the administrator."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Verified email address of the administrator."
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who granted access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "MatchResult": {
+      "title": "MatchResult",
+      "description": "Immutable completed battle royale match outcome tied to an authenticated player.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the player who played this match."
+        },
+        "playerCallsign": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Player tactical callsign used during the match."
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Google account display name of the player."
+        },
+        "playerEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Verified player email address (PII, restricted to owner and admin)."
+        },
+        "mapId": {
+          "type": "string",
+          "enum": ["erangel", "miramar", "vikendi"],
+          "description": "Battleground map identifier."
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Multiplayer room code."
+        },
+        "perspective": {
+          "type": "string",
+          "enum": ["tpp", "fpp"],
+          "description": "Camera perspective mode."
+        },
+        "placement": {
+          "type": "integer",
+          "description": "Final placement rank (1 to 100)."
+        },
+        "totalPlayers": {
+          "type": "integer",
+          "description": "Total combatants in the match (1 to 100)."
+        },
+        "victory": {
+          "type": "boolean",
+          "description": "True if the player achieved #1 Victory Royale."
+        },
+        "kills": {
+          "type": "integer",
+          "description": "Eliminations scored in the match (0 to 100)."
+        },
+        "damageDealt": {
+          "type": "integer",
+          "description": "Total ballistic damage dealt (0 to 50000)."
+        },
+        "survivalSeconds": {
+          "type": "integer",
+          "description": "Time survived in seconds (0 to 7200)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed"],
+          "description": "Terminal outcome status locked after creation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of match completion (immutable)."
+        }
+      },
+      "required": [
+        "userId",
+        "playerCallsign",
+        "playerName",
+        "playerEmail",
+        "mapId",
+        "roomCode",
+        "perspective",
+        "placement",
+        "totalPlayers",
+        "victory",
+        "kills",
+        "damageDealt",
+        "survivalSeconds",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private player profiles with PII and career statistics. Readable by owner or admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator lookup table. Writable only by verified admins."
+    },
+    "/matchResults/{resultId}": {
+      "schema": { "$ref": "#/entities/MatchResult" },
+      "description": "Immutable completed match results. Players can only read/list their own results; admins can read/list all players' results."
+    }
+  }
+}
